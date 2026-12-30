@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Luma · Netflix 简体与播放助手
 // @namespace    local.luma.netflix
-// @version      1.2.0
+// @version      1.2.1
 // @description  内置离线繁简转换、字幕、现代播放工具条和界面主题，Alt + N 打开设置。
 // @match        https://www.netflix.com/*
 // @match        https://netflix.com/*
@@ -35,7 +35,7 @@ const module={exports:{}},exports=module.exports,define=undefined;
   'use strict';
   const defaults = Object.freeze({
     enabled:true, simplify:true, caps:true, prefer:true, captionSize:0, captionTone:'native',
-    glass:true, wheel:true, volume:5, arrows:true, jump:10, boost:2,
+    glass:true, wheel:true, volume:5, arrows:true, boost:2,
     intro:false, next:false, context:false, stats:false, brightness:100,
     contrast:100, saturation:100, theme:'native', corners:0, blurNav:false, playerLook:'glass'
   });
@@ -92,7 +92,7 @@ const module={exports:{}},exports=module.exports,define=undefined;
     root.innerHTML=`<style>${style}</style>
     <div class="card">
     <header><div class="brand"><div class="logo"><svg viewBox="0 0 32 32" width="29" height="29" aria-hidden="true"><path d="M7 7v14q0 4 4 4h13" stroke="currentColor" fill="none" stroke-width="3.6" stroke-linecap="round"/><path d="M14 7q0-1.8 1.8-.8l10 6q1.7 1 0 2l-10 6q-1.8 1-1.8-.8Z" fill="currentColor"/></svg></div>
-    <div><div class="name">Luma</div><small>Netflix 播放助手 · 1.2.0</small></div></div>
+    <div><div class="name">Luma</div><small>Netflix 播放助手 · 1.2.1</small></div></div>
     <div class="switches"><span class="state"></span><input type="checkbox" data-key="enabled" aria-label="总开关">
     ${floating?'<button class="close" aria-label="关闭">×</button>':''}</div></header>
     <nav>${['简体与字幕','播放手势','画质','外观','跳过'].map((t,i)=>'<button aria-pressed="'+(i===0)+'">'+t+'</button>').join('')}</nav>
@@ -108,8 +108,7 @@ const module={exports:{}},exports=module.exports,define=undefined;
     <section hidden>
       ${check('wheel','滚轮调音量','画面上滚动，按住 Shift 调亮度')}
       ${pick('volume','每格音量',units([1,2,5,10],'%'))}
-      ${check('arrows','方向键增强','轻按左右键跳转，长按右键临时加速')}
-      ${pick('jump','单次跳转',units([5,10,15,30],' 秒'))}
+      ${check('arrows','方向键增强','使用原生快退/快进，按钮可用时长按右键加速')}
       ${pick('boost','长按 → 倍速',units([1.5,1.75,2,2.5,3],'×'))}
       ${check('context','右键播放菜单','Shift + 右键保留浏览器原菜单')}
       <div class="hint">松开或切出窗口后恢复原速。按 [ 或 ] 微调速度，按反斜杠键恢复 1×。</div>
@@ -346,18 +345,11 @@ ui.innerHTML=`<style>
   .dock:not([data-look=native]) #play:hover{filter:brightness(1.1)}
   .dock svg{display:block;width:19px;height:19px}
   .dock:not([data-look=native]) #speed{min-width:50px;background:color-mix(in srgb,var(--ink) 10%,transparent)}
-  #timebar{display:flex;align-items:center;gap:10px;font:500 12px/1.2 'Segoe UI',sans-serif;font-variant-numeric:tabular-nums;margin:0 10px}
-  #length{color:#c3cad5}
-  #scrub{appearance:none;width:clamp(100px,19vw,310px);height:26px;background:transparent;margin:0;accent-color:var(--ink)}
-  #scrub::-webkit-slider-runnable-track{height:5px;border-radius:8px;background:linear-gradient(to right,var(--ink) var(--played),#ffffff40 var(--played))}
-  #scrub::-webkit-slider-thumb{appearance:none;background:var(--ink);box-shadow:0 1px 6px #0005;width:12px;height:12px;border-radius:50%;margin-top:-3.5px}
-  #scrub:focus-visible{outline:2px solid var(--ink);outline-offset:1px}
-  @media(max-width:1000px){.dock:not([data-look=native]) #vol{display:none}.dock:not([data-look=native]) #scrub{width:15vw}}
-  @media(max-width:750px){.dock:not([data-look=native]){flex-wrap:wrap;justify-content:center;width:min(370px,94vw);gap:3px;padding:6px 8px;top:58px}#timebar{order:1;flex-basis:100%;margin:0 6px}#timebar #scrub{flex:1;min-width:40px}.dock:not([data-look=native]) hr{display:none}}
+  @media(max-width:750px){.dock:not([data-look=native]){flex-wrap:wrap;justify-content:center;width:min(370px,94vw);gap:3px;padding:6px 8px;top:58px}.dock:not([data-look=native]) hr{display:none}}
   @media(max-width:360px){.dock:not([data-look=native]){gap:0;padding:5px 2px}.dock:not([data-look=native]) button{padding:0 3px;min-width:30px}}
   @media(prefers-reduced-motion:reduce){.dock:not([data-look=native]),.dock:not([data-look=native]) button{transition:none}}
   @media(max-width:1390px){.badge{top:calc(clamp(72px,12vh,128px) + 70px)}}
-  @media(max-width:750px){.badge{top:154px}#vol{display:none}.dock{gap:0}.dock button{padding:0 6px;min-width:30px}}
+  @media(max-width:750px){.badge{top:120px}#vol{display:none}.dock{gap:0}.dock button{padding:0 6px;min-width:30px}}
   @media(prefers-reduced-motion:reduce){.dock,.mini{transition:none}}
 </style>
 <div id="panel" hidden></div>
@@ -376,7 +368,6 @@ ui.innerHTML=`<style>
 <div class="dock" role="toolbar" aria-label="Luma 播放控制">
   <button class="settings" title="设置 · Alt + N">Luma</button><hr>
   <button id="back"></button><button id="play" aria-label="播放或暂停">▶</button><button id="fwd"></button><hr>
-  <div id="timebar" hidden><span id="clock"></span><input type="range" id="scrub" min="0" max="1000" step="1" aria-label="播放进度"><span id="length"></span></div>
   <button id="speed" title="切换倍速，右键回到正常速度"></button>
   <button id="mute" title="静音或恢复音量"></button><input type="range" id="vol" min="0" max="100" step="1" aria-label="音量">
 </div>`;
@@ -388,13 +379,11 @@ const quick=$('#quick');
 const modern=()=>cfg.playerLook==='glass'||cfg.playerLook==='minimal';
 const playerSheet=document.createElement('style');
 const playerButtons=':is(button,[role="button"])[data-uia^="control-"]';
-const seekBar=':is([data-uia="timeline"],[data-uia="timeline-bar"],[data-uia="timeline-slider"],.player-scrubber,.watch-video--scrubber)';
-let lastSkin='',row=null,dragging=null;
+let lastSkin='',row=null;
 function syncPlayer(){
   const style=active&&onWatch()&&video&&modern()?cfg.playerLook:'';
   const accent=host.style.getPropertyValue('--luma-accent')||'#89ebce';
   const surface=host.style.getPropertyValue('--luma-surface')||'#12141c';
-  if(dragging&&(!style||dragging!==video||!cfg.glass||!drawer.hidden))cancelScrub();
   if(lastSkin!==style+accent+surface||(style&&!playerSheet.isConnected)){
     lastSkin=style+accent+surface;
     playerSheet.remove();
@@ -406,8 +395,6 @@ function syncPlayer(){
         playerButtons+'{border-radius:50%!important;color:#fff!important;transition:background-color .16s,color .16s!important}',
         playerButtons+':is(:hover,:focus-visible){background-color:#ffffff21!important;color:'+accent+'!important}',
         'button:is([data-uia="control-play"],[data-uia="control-pause"]){color:'+accent+'!important;filter:drop-shadow(0 2px 7px #0006)}',
-        seekBar+'{accent-color:'+accent+'!important}',
-        ':is([data-uia="timeline-played"],[data-uia="timeline-progress"],.player-scrubber .progress-bar-played,.scrubber-head,[data-uia="timeline-knob"]){background-color:'+accent+'!important;border-radius:999px!important}',
         ':is([data-uia="player-skip-intro"],[data-uia="player-skip-intro-button"],[data-uia="next-episode-seamless-button"]){border-radius:999px!important;box-shadow:0 4px 18px #0004}',
         '@media(prefers-reduced-motion:reduce){'+playerButtons+'{transition:none!important}}'
       ].join(' ');
@@ -428,7 +415,6 @@ function syncPlayer(){
   if(target!==row){row?.removeAttribute('data-luma-controls');row=target;row?.setAttribute('data-luma-controls','');}
   if(dock.dataset.look!==(style||'native')){
     dock.dataset.look=style||'native';
-    if(!style){$('#timebar').hidden=true;$('#mute').removeAttribute('aria-label');}
     for(const id of ['play','mute','back','fwd']){
       const button=$('#'+id);delete button.dataset.icon;
       if(!style){button.textContent='';button.removeAttribute('title');button.removeAttribute('aria-label');if(id==='play')button.setAttribute('aria-label','播放或暂停');if(id==='mute')button.title='静音或恢复音量';}
@@ -444,42 +430,13 @@ function icon(id,name,label){
   }
   if(el.title!==label){el.title=label;el.setAttribute('aria-label',label);}
 }
-const scrub=$('#scrub');
-function clockTime(seconds){
-  const n=Math.max(0,Math.floor(seconds)),h=Math.floor(n/3600),m=Math.floor(n/60)%60;
-  return (h?h+':':'')+String(m).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
-}
-function paintTime(){
-  if(!video||!modern())return;
-  const length=video.duration,finite=Number.isFinite(length)&&length>0;
-  $('#timebar').hidden=!finite;
-  if(!finite)return;
-  if(!dragging)scrub.value=Math.round(video.currentTime/length*1000);
-  const time=dragging?length*scrub.valueAsNumber/1000:video.currentTime;
-  const label=clockTime(time);
-  if($('#clock').textContent!==label)$('#clock').textContent=label;
-  $('#length').textContent=clockTime(length);
-  scrub.setAttribute('aria-valuetext',label+' / '+clockTime(length));
-  scrub.style.setProperty('--played',scrub.valueAsNumber/10+'%');
-}
-function cancelScrub(){dragging=null;paintTime();}
-scrub.oninput=()=>{dragging=video;paintTime();};
-scrub.onchange=()=>{
-  if(dragging&&dragging===video&&video.isConnected&&onWatch()&&Number.isFinite(video.duration)){
-    try{video.currentTime=video.duration*scrub.valueAsNumber/1000;}catch{toast('请使用底部进度条');}
-  }
-  cancelScrub();wake();
-};
-scrub.onpointercancel=cancelScrub;
-window.addEventListener('blur',cancelScrub);
 function renderDock(){
   const muted=video.muted||video.volume===0;
-  icon('back','back','后退 '+cfg.jump+' 秒');icon('fwd','fwd','前进 '+cfg.jump+' 秒');
+  icon('back','back','后退 10 秒');icon('fwd','fwd','前进 10 秒');
   icon('play',video.paused?'play':'pause',video.paused?'播放':'暂停');
   icon('mute',muted?'muted':'sound',muted?'取消静音':'静音');
   $('#vol').value=muted?0:Math.round(video.volume*100);
   $('#speed').textContent=video.playbackRate+'×';
-  paintTime();
 }
 
 function closeQuick(){quick.hidden=true;}
@@ -536,7 +493,7 @@ function wake(){
   awake=true;render();
   clearTimeout(hideTimer);
   const sleep=()=>{
-    if(dragging||dock.matches(':hover')||dock.querySelector(':focus-visible')||mini.matches(':hover')){hideTimer=setTimeout(sleep,650);return;}
+    if(dock.matches(':hover')||dock.querySelector(':focus-visible')||mini.matches(':hover')){hideTimer=setTimeout(sleep,650);return;}
     awake=false;render();
   };
   hideTimer=setTimeout(sleep,2600);
@@ -555,7 +512,7 @@ function render(){
   }
   if(!awake)return;
   if(modern()){renderDock();return;}
-  $('#fwd').textContent='+'+cfg.jump+'s';$('#back').textContent='−'+cfg.jump+'s';
+  $('#fwd').textContent='+10s';$('#back').textContent='−10s';
   $('#play').textContent=video.paused?'▶':'Ⅱ';
   $('#speed').textContent=video.playbackRate+'×';
   $('#vol').value=video.muted?0:Math.round(video.volume*100);
@@ -567,17 +524,17 @@ function volume(v){
   video.volume=bound(Math.round(v*100)/100,0,1);video.muted=video.volume===0;
   toast('音量　'+Math.round(video.volume*100)+'%');wake();
 }
+// Keep timeline changes inside Netflix, including when native controls disappear.
+function nativeSkip(delta){
+  const selector=delta>0?'[data-uia="control-forward10"]':'[data-uia="control-back10"]';
+  return Array.from(document.querySelectorAll(selector)).find(el=>visible(el)&&
+    !el.matches(':disabled,[aria-disabled="true"]')&&!el.closest('[inert],[aria-hidden="true"]'));
+}
 function seek(delta){
-  if(!video || !Number.isFinite(video.duration))return;
-  if(Math.abs(delta)===10){
-    const native=document.querySelector(delta>0?'[data-uia="control-forward10"]':'[data-uia="control-back10"]');
-    if(native && visible(native) && !native.disabled){
-      native.click();wake();return;
-    }
-  }
-  try{video.currentTime=bound(video.currentTime+delta,0,video.duration);
-    toast((delta<0?'后退　':'前进　')+Math.abs(delta)+' 秒');wake();
-  }catch{toast('此处无法跳转');}
+  if(!video?.isConnected||!active||!onWatch())return;
+  const button=nativeSkip(delta);
+  if(!button){toast('请使用 Netflix 原生进度条');return;}
+  button.click();wake();
 }
 function rate(n){
   if(!video)return;
@@ -585,7 +542,7 @@ function rate(n){
   catch{toast('当前播放器不支持该速度');}
 }
 $('.settings').onclick=mini.onclick=togglePanel;
-$('#back').onclick=()=>seek(-cfg.jump);$('#fwd').onclick=()=>seek(cfg.jump);
+$('#back').onclick=()=>seek(-10);$('#fwd').onclick=()=>seek(10);
 $('#play').onclick=()=>{if(video){if(video.paused)video.play().catch(()=>toast('请使用原生播放键'));else video.pause();wake();}};
 $('#mute').onclick=()=>{if(video){video.muted=!video.muted;if(!video.muted&&!video.volume)video.volume=.1;wake();}};
 $('#vol').oninput=e=>volume(e.target.valueAsNumber/100);
@@ -624,7 +581,7 @@ function release(tap=false){
   if(h.boosted){
     try{h.video.playbackRate=h.before;}catch{}
     if(video===h.video){toast('恢复　'+video.playbackRate+'×');render();}
-  }else if(tap && video===h.video && active && onWatch())seek(cfg.jump);
+  }else if(tap && video===h.video && active && onWatch())seek(10);
 }
 window.addEventListener('keydown',e=>{
   if(e.isComposing)return;
@@ -636,6 +593,7 @@ window.addEventListener('keydown',e=>{
   if(!drawer.hidden && e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();hidePanel();return;}
   if(!canUse(e)||e.shiftKey)return;
   if(cfg.arrows && e.key==='ArrowRight'){
+    if(!hold&&!nativeSkip(10))return;
     e.preventDefault();e.stopImmediatePropagation();
     if(hold||e.repeat)return;
     const h={video,boosted:false,before:video.playbackRate};
@@ -644,8 +602,8 @@ window.addEventListener('keydown',e=>{
       if(hold!==h||video!==h.video)return;
       h.boosted=true;rate(cfg.boost);
     },330);
-  }else if(cfg.arrows && e.key==='ArrowLeft'){
-    e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)seek(-cfg.jump);
+  }else if(cfg.arrows && e.key==='ArrowLeft' && nativeSkip(-10)){
+    e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)seek(-10);
   }else if(['BracketLeft','BracketRight','Backslash'].includes(e.code)){
     e.preventDefault();e.stopImmediatePropagation();if(!hold)rate(e.code==='Backslash'?1:video.playbackRate+(e.code==='BracketLeft'?-.25:.25));
   }
@@ -707,7 +665,7 @@ function tick(){
   const v=selectVideo();
   const id=v?location.pathname.split('/watch/')[1].split('/')[0]:'';
   if(v!==video||id!==mediaId){
-    cancelScrub();release();clearPicture();closeQuick();
+    release();clearPicture();closeQuick();
     if(id!==mediaId){skipped.clear();picked=false;}
     if(video)video.textTracks.removeEventListener('addtrack',preferSubtitle);
     mediaId=id;video=v;
