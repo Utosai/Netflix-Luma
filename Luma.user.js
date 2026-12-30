@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Luma · Netflix 简体与播放助手
 // @namespace    local.luma.netflix
-// @version      1.0.2
-// @description  内置离线繁简转换、字幕和播放增强，Alt + N 打开设置。
+// @version      1.1.0
+// @description  内置离线繁简转换、字幕、画面调节和界面主题，Alt + N 打开设置。
 // @match        https://www.netflix.com/*
 // @match        https://netflix.com/*
 // @exclude      https://www.netflix.com/login*
@@ -36,7 +36,8 @@ const module={exports:{}},exports=module.exports,define=undefined;
   const defaults = Object.freeze({
     enabled:true, simplify:true, caps:true, prefer:true, captionSize:0, captionTone:'native',
     glass:true, wheel:true, volume:5, arrows:true, jump:10, boost:2,
-    intro:false, next:false, context:false, stats:false, brightness:100
+    intro:false, next:false, context:false, stats:false, brightness:100,
+    contrast:100, saturation:100, theme:'native', corners:0, blurNav:false
   });
 
   const key='luma_prefs_v1';
@@ -56,9 +57,9 @@ const module={exports:{}},exports=module.exports,define=undefined;
     .logo{width:37px;height:37px;background:linear-gradient(145deg,#afffe5,#52cca8);display:grid;place-items:center;border-radius:12px;color:#102219}
     small{display:block;font-size:11px;color:var(--soft);line-height:1.55}
     .state{font-size:12px;color:var(--glow);padding-right:9px}.off .state{color:var(--soft)}
-    nav{gap:4px;padding:4px;border-radius:12px;background:#080a108c;margin:17px 0 7px}
+    nav{flex-wrap:wrap;gap:4px;padding:4px;border-radius:12px;background:#080a108c;margin:17px 0 7px}
     button,select{font:inherit;cursor:pointer;color:inherit;border:none;outline-offset:3px}
-    button{background:none;padding:0}nav button{flex:1;padding:6px 0;color:var(--soft);border-radius:9px;font-size:13px}
+    button{background:none;padding:0}nav button{flex:1 0 auto;white-space:nowrap;padding:6px 3px;color:var(--soft);border-radius:9px;font-size:13px}
     nav button[aria-pressed=true]{background:#292d38;box-shadow:0 1px 4px #0003;color:#fff;font-weight:600}
     button:hover{color:var(--glow)}[hidden]{display:none!important}
     .row{padding:11px 2px;min-height:47px;border-bottom:1px solid var(--hair)}
@@ -67,7 +68,7 @@ const module={exports:{}},exports=module.exports,define=undefined;
     input[type=checkbox]:after{content:"";position:absolute;left:3px;top:3px;width:15px;height:15px;background:#f6f7fb;border-radius:50%;transition:transform .16s}
     input:checked{background:var(--glow)}input:checked:after{background:#12251e;transform:translateX(15px)}
     select{border-radius:8px;background:#252937;color:#e8ecf7;font-size:13px;padding:5px 7px;border:1px solid #ffffff10;max-width:128px}
-    .off section{opacity:.52}.unit{gap:6px}.unit output{font:12px Consolas,monospace;width:33px;text-align:right}
+    .off section{opacity:.52}.unit{gap:6px}.unit output{font:12px Consolas,monospace;width:38px;text-align:right}
     input[type=range]{accent-color:var(--glow);width:93px;margin:0}
     .art{padding:14px 15px;margin:11px 0 3px;position:relative;overflow:hidden;isolation:isolate;border-radius:12px;background:linear-gradient(115deg,#212b39,#153636);border:1px solid #adffe716}
     .art:after{content:"";position:absolute;right:-70px;top:-5px;transform:rotate(-25deg);width:228px;height:126px;border-radius:100%;background:repeating-radial-gradient(ellipse,#7defcb33,#7defcb33 1px,transparent 2px,transparent 8px);z-index:-1}
@@ -75,20 +76,26 @@ const module={exports:{}},exports=module.exports,define=undefined;
     footer{font-size:11px;color:#939bad;border-top:1px solid var(--hair);margin-top:6px;padding-top:11px}
     kbd{font:11px Consolas,monospace;border:1px solid #ffffff25;border-radius:4px;padding:2px 4px;color:#d5dbe5}
     .close{font-size:21px;color:#b2bbca;margin-left:14px}.hint{font-size:12px;color:#acb7c7;line-height:1.6;padding:9px 1px 4px}
+    .card{--glow:var(--luma-accent,#89ebce);background:linear-gradient(145deg,color-mix(in srgb,var(--glow) 10%,transparent),transparent 42%),var(--luma-surface,#12141c)}
+    .card .logo{background:var(--glow)}.card nav button[aria-pressed=true]{color:var(--glow)}
+    .card .art{background:color-mix(in srgb,var(--glow) 9%,var(--luma-surface,#12141c))}
+    .art a,.card .art small{color:inherit}.art a{font-size:13px;display:inline-block;margin-top:8px;color:var(--glow)}
+    .art b{font-variant-numeric:tabular-nums}.art:after{pointer-events:none}
     :focus-visible{outline:2px solid var(--glow);outline-offset:2px}
   `;
   function makePanel(root, close, floating=false) {
     const check=(key,title,hint='')=>`<label class="row"><span>${title}<small>${hint}</small></span><input type="checkbox" data-key="${key}" aria-label="${title}"></label>`;
     const pick=(key,title,choices)=>`<label class="row"><span>${title}</span><select data-key="${key}">${choices.map(([v,t])=>'<option value="'+v+'">'+t+'</option>').join('')}</select></label>`;
     const units=(values,suffix)=>values.map(v=>[v,v+suffix]);
+    const slider=(key,title,min,max)=>`<label class="row"><span>${title}</span><span class="unit"><input type="range" aria-label="${title}" min="${min}" max="${max}" step="5" data-key="${key}"><output></output></span></label>`;
     // All markup is static. No strings from the website are inserted as HTML.
     root.innerHTML=`<style>${style}</style>
     <div class="card">
     <header><div class="brand"><div class="logo"><svg viewBox="0 0 32 32" width="29" height="29" aria-hidden="true"><path d="M7 7v14q0 4 4 4h13" stroke="currentColor" fill="none" stroke-width="3.6" stroke-linecap="round"/><path d="M14 7q0-1.8 1.8-.8l10 6q1.7 1 0 2l-10 6q-1.8 1-1.8-.8Z" fill="currentColor"/></svg></div>
-    <div><div class="name">Luma</div><small>Netflix 播放助手</small></div></div>
+    <div><div class="name">Luma</div><small>Netflix 播放助手 · 1.1.0</small></div></div>
     <div class="switches"><span class="state"></span><input type="checkbox" data-key="enabled" aria-label="总开关">
     ${floating?'<button class="close" aria-label="关闭">×</button>':''}</div></header>
-    <nav>${['简体与字幕','播放手势','画面与跳过'].map((t,i)=>'<button aria-pressed="'+(i===0)+'">'+t+'</button>').join('')}</nav>
+    <nav>${['简体与字幕','播放手势','画质','外观','跳过'].map((t,i)=>'<button aria-pressed="'+(i===0)+'">'+t+'</button>').join('')}</nav>
     <section>
       <div class="art"><b>繼續觀賞　<em>→　继续观看</em></b><small>本地转换 · 保留原声与时间轴</small></div>
       ${check('simplify','界面与简介转简体','包括片名、按钮和详情页')}
@@ -108,12 +115,26 @@ const module={exports:{}},exports=module.exports,define=undefined;
       <div class="hint">松开或切出窗口后恢复原速。按 [ 或 ] 微调速度，按反斜杠键恢复 1×。</div>
     </section>
     <section hidden>
-      ${check('glass','毛玻璃控制栏','移动鼠标显示，静止时自动淡出')}
-      <label class="row"><span>画面亮度</span><span class="unit"><input type="range" min="50" max="150" step="5" data-key="brightness"><output></output></span></label>
+      <div class="art"><small>当前视频分辨率</small><b id="resolution">等待播放</b><br>
+        <a href="https://www.netflix.com/settings/playback" target="_blank" rel="noopener noreferrer">调整 Netflix 流媒体画质 ↗</a>
+        <small>在个人资料中选自动、低、中或高并保存。Netflix 自动调整分辨率。</small></div>
+      ${slider('brightness','亮度',50,150)}
+      ${slider('contrast','对比度',50,150)}
+      ${slider('saturation','饱和度',0,200)}
       ${check('stats','显示播放信息','当前画面尺寸、播放速度与丢帧数')}
+      <div class="row"><small>画面调节仅影响本机显示</small><button id="resetPicture">还原画面</button></div>
+    </section>
+    <section hidden>
+      ${pick('theme','界面主题',[['native','默认'],['ocean','深海蓝'],['plum','暮光紫'],['ember','影院红']])}
+      ${pick('corners','封面圆角',[[0,'跟随网站'],...units([6,12,18],' px')])}
+      ${check('blurNav','毛玻璃导航栏','浏览影片时柔化顶部导航背景')}
+      ${check('glass','毛玻璃控制栏','移动鼠标显示，静止时自动淡出')}
+      <div class="hint">主题应用于浏览页背景、导航、搜索框和 Luma 面板。默认保留网站样式。</div>
+    </section>
+    <section hidden>
       ${check('intro','自动跳过片头','仅使用播放器提供的跳过片头按钮')}
       ${check('next','片尾自动下一集','仅在出现下一集按钮时触发')}
-      <div class="hint">画面尺寸来自视频元素。插件不会猜测码率、HDR 或编码格式。</div>
+      <div class="hint">仅在 Netflix 显示对应的跳过按钮时生效。</div>
     </section>
     <footer><span><kbd>Alt</kbd> + <kbd>N</kbd>　打开面板</span><button id="reset">恢复默认</button></footer>
     </div>`;
@@ -123,6 +144,7 @@ const module={exports:{}},exports=module.exports,define=undefined;
       all('section').forEach((s,j)=>s.hidden=i!==j);
     });
     if(floating) $('.close').onclick=close;
+    $('#resetPicture').onclick=()=>save({brightness:100,contrast:100,saturation:100});
     $('#reset').onclick=()=>save(defaults);
     for(const el of all('[data-key]')) {
       const k=el.dataset.key;
@@ -135,10 +157,13 @@ const module={exports:{}},exports=module.exports,define=undefined;
         if (el.type==='checkbox') el.checked=cfg[el.dataset.key];
         else el.value=String(cfg[el.dataset.key]);
       }
-      $('output').textContent=cfg.brightness+'%';
+      for(const range of all('[type=range]'))range.nextElementSibling.textContent=range.value+'%';
     }
     update(defaults);
-    return {update};
+    return {update,showSize(size){
+      const label=$('#resolution');
+      if(label.textContent!==size)label.textContent=size;
+    }};
   }
   apiPanel={defaults,read,save,listen,makePanel};
 })();
@@ -178,15 +203,22 @@ function textNode(n){
   if(t!==s) copies.set(n,{src:s,out:t}); else copies.delete(n);
   if(n.data!==t)n.data=t;
 }
+const displayAttrs=['title','aria-label','alt','placeholder','aria-placeholder'];
+const attrSelector=displayAttrs.map(key=>'['+key+']').join(',');
 function attrs(el){
   if(!el || el.nodeType!==1 || !el.isConnected) return;
   const rec=attrCopies.get(el)||{};
-  for(const key of ['title','aria-label','alt']){
+  for(const key of displayAttrs){
     const now=el.getAttribute(key);
     if(!now){delete rec[key];continue;}
     const s=rec[key]?.out===now?rec[key].src:now;
     if(!/[\u3400-\u9fff]/.test(s))continue;
-    const t=active && cfg.simplify && !el.closest(ignore)?simplify(s,false):s;
+    // Translate only search hints, never the input value or editable contents.
+    const hint=el.matches('input:is([type=search],[type=text],:not([type])),[role=searchbox]') &&
+      (el.matches('[type=search],[role=searchbox],#searchInput,[name=search],[name=q]') ||
+       el.closest('.searchInput,.searchBox,[role=search]') || /片名.*人名.*[類类]型/.test(s)) &&
+      !el.closest('[translate=no],[data-luma-host]');
+    const t=active && cfg.simplify && (hint||!el.closest(ignore))?simplify(s,false):s;
     if(t!==s)rec[key]={src:s,out:t};else delete rec[key];
     if(now!==t)el.setAttribute(key,t);
   }
@@ -199,7 +231,7 @@ function processTree(el){
   attrs(el);
   const walk=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
   let n;while((n=walk.nextNode()))textNode(n);
-  for(const a of el.querySelectorAll('[title],[aria-label],[alt]'))attrs(a);
+  for(const a of el.querySelectorAll(attrSelector))attrs(a);
 }
 const queued=new Set();
 let frame=0;
@@ -233,7 +265,7 @@ function updateText(){
     captionCSS.textContent=':is('+subtitle+') span:not(:has(span)), :is('+subtitle+') div:not(:has(span,div)),video::cue{'+a+b+'}';
     document.head?.append(captionCSS);
   }
-  if(active)observer.observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['title','aria-label','alt']});
+  if(active)observer.observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:displayAttrs});
 }
 const simplifiedLabel=/(?:简体|簡體|simplified|zh[-_]?(?:hans|cn|sg)\b)/i;
 const visible=el=>el.getClientRects().length>0 && getComputedStyle(el).visibility!=='hidden';
@@ -294,7 +326,8 @@ ui.innerHTML=`<style>
   .mini{height:36px;padding:0 12px;border-radius:11px}
   #speed{color:#a0f8db;min-width:47px;font-variant-numeric:tabular-nums;background:#82ffd50f}
   hr{border:0;margin:0 3px;width:1px;background:#ffffff24;height:16px}
-  #vol{width:min(11vw,92px);accent-color:#8bf3d1;margin:0 4px;height:14px}
+  .settings,.mini,#speed,.badge,#quick strong{color:var(--luma-accent,#89ebce)}
+  #vol{width:min(11vw,92px);accent-color:var(--luma-accent,#8bf3d1);margin:0 4px;height:14px}
   #quick{pointer-events:auto;position:absolute;width:216px;max-height:90vh;overflow:auto;overscroll-behavior:contain;padding:8px;box-sizing:border-box;border:1px solid #ffffff21;border-radius:15px;box-shadow:0 14px 40px #0007;color:white;background:#131822ed;backdrop-filter:blur(18px);font:13px/1.55 "Segoe UI","Microsoft YaHei UI",sans-serif}
   #quick button{display:flex;align-items:center;justify-content:space-between;width:100%;font-weight:400;padding:0 10px;border-radius:7px}
   #quick i{font:12px "Segoe UI",sans-serif;color:#a8b6c3}
@@ -389,6 +422,7 @@ function wake(){
   hideTimer=setTimeout(sleep,2600);
 }
 function render(){
+  if(panel&&!drawer.hidden)panel.showSize(video?.videoWidth?video.videoWidth+' × '+video.videoHeight:video?'读取画面中':'等待播放');
   const show=!!(active && video && onWatch() && drawer.hidden);
   dock.classList.toggle('live',show && awake && cfg.glass);
   mini.classList.toggle('live',show && awake && !cfg.glass);
@@ -459,7 +493,7 @@ window.addEventListener('wheel',e=>{
   const sign=-Math.sign(wheelAmount);wheelAmount=0;
   if(e.shiftKey){
     const brightness=bound(cfg.brightness+sign*5,50,150);
-    cfg={...cfg,brightness};applyBrightness();api.save({brightness});toast('亮度　'+brightness+'%');
+    cfg={...cfg,brightness};applyPicture();api.save({brightness});toast('亮度　'+brightness+'%');
   }else volume((video.muted?0:video.volume)+sign*cfg.volume/100);
 },{capture:true,passive:false});
 function release(tap=false){
@@ -501,19 +535,40 @@ window.addEventListener('keyup',e=>{
 window.addEventListener('blur',()=>{release();closeQuick();});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)release();});
 window.addEventListener('pagehide',()=>release());
+const pageStyle=document.createElement('style');
+const palettes={ocean:['#091524','#12263b','#8bd6ff'],plum:['#181126','#281b39','#d6b3ff'],ember:['#150e10','#26191e','#ff989c']};
+function paintInterface(){
+  const colors=active && palettes[cfg.theme];
+  const [bg,surface,accent]=colors||['#141414','#12141c','#89ebce'];
+  host.style.setProperty('--luma-accent',accent);
+  host.style.setProperty('--luma-surface',surface);
+  pageStyle.remove();
+  if(!active)return;
+  const nav='.pinning-header .main-header,.main-header.has-billboard,.main-header.solid';
+  const rules=[];
+  if(colors)rules.push(`
+    body,.netflix-sans-font-loaded .bd,.mainView,.lolomo,.gallery,.search,.galleryContent,.browsePage{background-color:${bg}!important}
+    .main-header .current,.lolomoRow .rowTitle .row-header-title,.main-header .navigation-tab a:hover{color:${accent}!important}
+    .searchBox .searchInput,.main-header .searchInput{background:${surface}!important;border:1px solid ${accent}!important;border-radius:10px}
+    .searchInput input::placeholder{color:${accent}!important;opacity:.85}
+  `);
+  if(colors||cfg.blurNav)rules.push(nav+'{background:'+(cfg.blurNav?surface+'ca':surface)+'!important;backdrop-filter:'+(cfg.blurNav?'blur(18px) saturate(135%)':'none')+'!important}');
+  if([6,12,18].includes(cfg.corners))rules.push('.title-card .boxart-container,.title-card .boxart-image,.slider-item .boxart-container{overflow:hidden!important;border-radius:'+cfg.corners+'px!important}');
+  if(rules.length){pageStyle.textContent=rules.join(' ');document.head?.append(pageStyle);}
+}
 let prevFilter=null;
-function clearBrightness(){
+function clearPicture(){
   if(!prevFilter)return;
   const {el,old,priority,ours}=prevFilter;
   if(el.style.filter===ours)el.style.setProperty('filter',old,priority);
   prevFilter=null;
 }
-function applyBrightness(){
-  clearBrightness();
-  if(!video||!active||cfg.brightness===100)return;
+function applyPicture(){
+  clearPicture();
+  if(!video||!active||(cfg.brightness===100&&cfg.contrast===100&&cfg.saturation===100))return;
   const el=video,old=el.style.filter,priority=el.style.getPropertyPriority('filter');
   const base=getComputedStyle(el).filter;
-  el.style.setProperty('filter',(base==='none'?'':base+' ')+'brightness('+cfg.brightness+'%)','important');
+  el.style.setProperty('filter',(base==='none'?'':base+' ')+'brightness('+cfg.brightness+'%) contrast('+cfg.contrast+'%) saturate('+cfg.saturation+'%)','important');
   prevFilter={el,old,priority,ours:el.style.filter};
 }
 function selectVideo(){
@@ -531,11 +586,11 @@ function tick(){
   const v=selectVideo();
   const id=v?location.pathname.split('/watch/')[1].split('/')[0]:'';
   if(v!==video||id!==mediaId){
-    release();clearBrightness();closeQuick();
+    release();clearPicture();closeQuick();
     if(id!==mediaId){skipped.clear();picked=false;}
     if(video)video.textTracks.removeEventListener('addtrack',preferSubtitle);
     mediaId=id;video=v;
-    if(video){video.textTracks.addEventListener('addtrack',preferSubtitle);applyBrightness();wake();}
+    if(video){video.textTracks.addEventListener('addtrack',preferSubtitle);applyPicture();wake();}
   }
   if(video){mount();assist();}
   render();
@@ -547,10 +602,11 @@ function applySettings(next){
   if(!active || !cfg.context)closeQuick();
   if(before.prefer!==cfg.prefer || active!==wasActive)picked=false;
   if(wasActive!==active || ['simplify','caps','captionSize','captionTone'].some(k=>before[k]!==cfg[k])) updateText();
-  if(!active){$('.toast').hidden=true;clearBrightness();}
+  if(!active){$('.toast').hidden=true;clearPicture();}
   if(protectedRoute())drawer.hidden=true;
+  if(wasActive!==active || ['theme','corners','blurNav'].some(k=>before[k]!==cfg[k]))paintInterface();
   panel?.update(cfg);tick();
-  if(before.brightness!==cfg.brightness)applyBrightness();
+  if(['brightness','contrast','saturation'].some(k=>before[k]!==cfg[k]))applyPicture();
   if(before.glass!==cfg.glass)wake();
 }
 mount();
