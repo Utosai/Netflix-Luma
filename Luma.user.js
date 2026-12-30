@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Luma · Netflix 简体与播放助手
 // @namespace    local.luma.netflix
-// @version      1.1.0
-// @description  内置离线繁简转换、字幕、画面调节和界面主题，Alt + N 打开设置。
+// @version      1.2.0
+// @description  内置离线繁简转换、字幕、现代播放工具条和界面主题，Alt + N 打开设置。
 // @match        https://www.netflix.com/*
 // @match        https://netflix.com/*
 // @exclude      https://www.netflix.com/login*
@@ -37,7 +37,7 @@ const module={exports:{}},exports=module.exports,define=undefined;
     enabled:true, simplify:true, caps:true, prefer:true, captionSize:0, captionTone:'native',
     glass:true, wheel:true, volume:5, arrows:true, jump:10, boost:2,
     intro:false, next:false, context:false, stats:false, brightness:100,
-    contrast:100, saturation:100, theme:'native', corners:0, blurNav:false
+    contrast:100, saturation:100, theme:'native', corners:0, blurNav:false, playerLook:'glass'
   });
 
   const key='luma_prefs_v1';
@@ -92,7 +92,7 @@ const module={exports:{}},exports=module.exports,define=undefined;
     root.innerHTML=`<style>${style}</style>
     <div class="card">
     <header><div class="brand"><div class="logo"><svg viewBox="0 0 32 32" width="29" height="29" aria-hidden="true"><path d="M7 7v14q0 4 4 4h13" stroke="currentColor" fill="none" stroke-width="3.6" stroke-linecap="round"/><path d="M14 7q0-1.8 1.8-.8l10 6q1.7 1 0 2l-10 6q-1.8 1-1.8-.8Z" fill="currentColor"/></svg></div>
-    <div><div class="name">Luma</div><small>Netflix 播放助手 · 1.1.0</small></div></div>
+    <div><div class="name">Luma</div><small>Netflix 播放助手 · 1.2.0</small></div></div>
     <div class="switches"><span class="state"></span><input type="checkbox" data-key="enabled" aria-label="总开关">
     ${floating?'<button class="close" aria-label="关闭">×</button>':''}</div></header>
     <nav>${['简体与字幕','播放手势','画质','外观','跳过'].map((t,i)=>'<button aria-pressed="'+(i===0)+'">'+t+'</button>').join('')}</nav>
@@ -125,11 +125,12 @@ const module={exports:{}},exports=module.exports,define=undefined;
       <div class="row"><small>画面调节仅影响本机显示</small><button id="resetPicture">还原画面</button></div>
     </section>
     <section hidden>
+      ${pick('playerLook','播放器外观',[['glass','悬浮玻璃'],['minimal','极简'],['native','原版']])}
       ${pick('theme','界面主题',[['native','默认'],['ocean','深海蓝'],['plum','暮光紫'],['ember','影院红']])}
       ${pick('corners','封面圆角',[[0,'跟随网站'],...units([6,12,18],' px')])}
       ${check('blurNav','毛玻璃导航栏','浏览影片时柔化顶部导航背景')}
-      ${check('glass','毛玻璃控制栏','移动鼠标显示，静止时自动淡出')}
-      <div class="hint">主题应用于浏览页背景、导航、搜索框和 Luma 面板。默认保留网站样式。</div>
+      ${check('glass','Luma 播放工具条','关闭后只显示设置入口，底部控件不受影响')}
+      <div class="hint">播放器配色跟随界面主题。选「原版」恢复 Netflix 控件和旧版工具条。</div>
     </section>
     <section hidden>
       ${check('intro','自动跳过片头','仅使用播放器提供的跳过片头按钮')}
@@ -336,7 +337,27 @@ ui.innerHTML=`<style>
   .toast{left:50%;top:24%;transform:translateX(-50%);font-size:15px}
   .badge{top:clamp(70px,11vh,114px);left:3.8vw;font-size:12px;padding:7px 11px;color:#b5f9e3}
   #panel{pointer-events:auto;position:absolute;right:clamp(10px,3.8vw,60px);top:50%;transform:translateY(-50%);width:min(364px,96vw);max-height:94vh;overflow:auto;overscroll-behavior:contain;border-radius:17px;box-shadow:0 24px 70px #0007}
-  @media(max-width:750px){.badge{top:130px}#vol{display:none}.dock{gap:0}.dock button{padding:0 6px;min-width:30px}}
+  .dock:not([data-look=native]){--ink:var(--luma-accent,#89ebce);--base:var(--luma-surface,#12141c);right:50%;transform:translate(50%,-6px);top:clamp(72px,12vh,128px);border-radius:24px;gap:5px;padding:9px 13px;max-width:96vw;white-space:nowrap;transition:opacity .2s,transform .2s,visibility .2s;background:linear-gradient(135deg,color-mix(in srgb,var(--base) 84%,transparent),#080b13b5);box-shadow:inset 0 1px #ffffff12,0 14px 42px #0005}
+  .dock.live:not([data-look=native]){transform:translate(50%,0)}
+  .dock[data-look=minimal]{box-shadow:0 4px 20px #0003;border-color:transparent;padding:5px 10px;background:#080b11dc;backdrop-filter:none;border-radius:15px}
+  .dock:not([data-look=native]) button{display:grid;place-items:center;height:34px;border-radius:12px;min-width:34px;padding:0 7px;transition:background .15s}
+  .dock:not([data-look=native]) button:is(:hover,:focus-visible){color:var(--ink);background:#ffffff1c}
+  .dock:not([data-look=native]) #play{background:var(--ink);color:#0d1922;border-radius:50%;width:36px;height:36px}
+  .dock:not([data-look=native]) #play:hover{filter:brightness(1.1)}
+  .dock svg{display:block;width:19px;height:19px}
+  .dock:not([data-look=native]) #speed{min-width:50px;background:color-mix(in srgb,var(--ink) 10%,transparent)}
+  #timebar{display:flex;align-items:center;gap:10px;font:500 12px/1.2 'Segoe UI',sans-serif;font-variant-numeric:tabular-nums;margin:0 10px}
+  #length{color:#c3cad5}
+  #scrub{appearance:none;width:clamp(100px,19vw,310px);height:26px;background:transparent;margin:0;accent-color:var(--ink)}
+  #scrub::-webkit-slider-runnable-track{height:5px;border-radius:8px;background:linear-gradient(to right,var(--ink) var(--played),#ffffff40 var(--played))}
+  #scrub::-webkit-slider-thumb{appearance:none;background:var(--ink);box-shadow:0 1px 6px #0005;width:12px;height:12px;border-radius:50%;margin-top:-3.5px}
+  #scrub:focus-visible{outline:2px solid var(--ink);outline-offset:1px}
+  @media(max-width:1000px){.dock:not([data-look=native]) #vol{display:none}.dock:not([data-look=native]) #scrub{width:15vw}}
+  @media(max-width:750px){.dock:not([data-look=native]){flex-wrap:wrap;justify-content:center;width:min(370px,94vw);gap:3px;padding:6px 8px;top:58px}#timebar{order:1;flex-basis:100%;margin:0 6px}#timebar #scrub{flex:1;min-width:40px}.dock:not([data-look=native]) hr{display:none}}
+  @media(max-width:360px){.dock:not([data-look=native]){gap:0;padding:5px 2px}.dock:not([data-look=native]) button{padding:0 3px;min-width:30px}}
+  @media(prefers-reduced-motion:reduce){.dock:not([data-look=native]),.dock:not([data-look=native]) button{transition:none}}
+  @media(max-width:1390px){.badge{top:calc(clamp(72px,12vh,128px) + 70px)}}
+  @media(max-width:750px){.badge{top:154px}#vol{display:none}.dock{gap:0}.dock button{padding:0 6px;min-width:30px}}
   @media(prefers-reduced-motion:reduce){.dock,.mini{transition:none}}
 </style>
 <div id="panel" hidden></div>
@@ -355,6 +376,7 @@ ui.innerHTML=`<style>
 <div class="dock" role="toolbar" aria-label="Luma 播放控制">
   <button class="settings" title="设置 · Alt + N">Luma</button><hr>
   <button id="back"></button><button id="play" aria-label="播放或暂停">▶</button><button id="fwd"></button><hr>
+  <div id="timebar" hidden><span id="clock"></span><input type="range" id="scrub" min="0" max="1000" step="1" aria-label="播放进度"><span id="length"></span></div>
   <button id="speed" title="切换倍速，右键回到正常速度"></button>
   <button id="mute" title="静音或恢复音量"></button><input type="range" id="vol" min="0" max="100" step="1" aria-label="音量">
 </div>`;
@@ -362,6 +384,104 @@ const $=s=>ui.querySelector(s);
 const dock=$('.dock'), mini=$('.mini'), drawer=$('#panel'), badge=$('.badge');
 let panel,toastTimer,hideTimer,awake=false;
 const quick=$('#quick');
+// Skin only the native controls. Preserve their geometry, events and hide/show logic.
+const modern=()=>cfg.playerLook==='glass'||cfg.playerLook==='minimal';
+const playerSheet=document.createElement('style');
+const playerButtons=':is(button,[role="button"])[data-uia^="control-"]';
+const seekBar=':is([data-uia="timeline"],[data-uia="timeline-bar"],[data-uia="timeline-slider"],.player-scrubber,.watch-video--scrubber)';
+let lastSkin='',row=null,dragging=null;
+function syncPlayer(){
+  const style=active&&onWatch()&&video&&modern()?cfg.playerLook:'';
+  const accent=host.style.getPropertyValue('--luma-accent')||'#89ebce';
+  const surface=host.style.getPropertyValue('--luma-surface')||'#12141c';
+  if(dragging&&(!style||dragging!==video||!cfg.glass||!drawer.hidden))cancelScrub();
+  if(lastSkin!==style+accent+surface||(style&&!playerSheet.isConnected)){
+    lastSkin=style+accent+surface;
+    playerSheet.remove();
+    if(style){
+      const glass=style==='glass';
+      playerSheet.textContent=[
+        '[data-luma-controls]{border-radius:22px;'+
+        (glass?'background:linear-gradient(120deg,'+surface+'e0,#0a0d16a6)!important;box-shadow:0 0 0 1px #ffffff26,0 10px 36px #0005;backdrop-filter:blur(20px) saturate(140%)':'background:linear-gradient(0deg,#05070d75,transparent)!important')+'}',
+        playerButtons+'{border-radius:50%!important;color:#fff!important;transition:background-color .16s,color .16s!important}',
+        playerButtons+':is(:hover,:focus-visible){background-color:#ffffff21!important;color:'+accent+'!important}',
+        'button:is([data-uia="control-play"],[data-uia="control-pause"]){color:'+accent+'!important;filter:drop-shadow(0 2px 7px #0006)}',
+        seekBar+'{accent-color:'+accent+'!important}',
+        ':is([data-uia="timeline-played"],[data-uia="timeline-progress"],.player-scrubber .progress-bar-played,.scrubber-head,[data-uia="timeline-knob"]){background-color:'+accent+'!important;border-radius:999px!important}',
+        ':is([data-uia="player-skip-intro"],[data-uia="player-skip-intro-button"],[data-uia="next-episode-seamless-button"]){border-radius:999px!important;box-shadow:0 4px 18px #0004}',
+        '@media(prefers-reduced-motion:reduce){'+playerButtons+'{transition:none!important}}'
+      ].join(' ');
+      document.head?.append(playerSheet);
+    }
+  }
+  // Find the narrowest shared control row. Never mark a full-screen overlay.
+  let target=null;
+  if(style){
+    const play=document.querySelector('[data-uia="control-play"],[data-uia="control-pause"]');
+    for(let p=play?.parentElement;p&&p!==document.body;p=p.parentElement){
+      if(!p.querySelector('[data-uia*="fullscreen"],[data-uia="control-audio-subtitle"],[data-uia="control-episodes"]'))continue;
+      const rect=p.getBoundingClientRect();
+      if(rect.height>165||rect.height>innerHeight*.36)break;
+      if(rect.width>innerWidth*.45&&rect.height>=24&&rect.top>innerHeight*.48&&!p.querySelector('video')){target=p;break;}
+    }
+  }
+  if(target!==row){row?.removeAttribute('data-luma-controls');row=target;row?.setAttribute('data-luma-controls','');}
+  if(dock.dataset.look!==(style||'native')){
+    dock.dataset.look=style||'native';
+    if(!style){$('#timebar').hidden=true;$('#mute').removeAttribute('aria-label');}
+    for(const id of ['play','mute','back','fwd']){
+      const button=$('#'+id);delete button.dataset.icon;
+      if(!style){button.textContent='';button.removeAttribute('title');button.removeAttribute('aria-label');if(id==='play')button.setAttribute('aria-label','播放或暂停');if(id==='mute')button.title='静音或恢复音量';}
+    }
+  }
+}
+const icons={play:'M7 4.5 19 12 7 19.5Z',pause:'M8 5v14M16 5v14',back:'M3 10a9 9 0 1 1 2 8M3 4v6h6',fwd:'M21 10a9 9 0 1 0-2 8M21 4v6h-6',sound:'M3 9h4l5-4v14l-5-4H3zM16 8q4 4 0 8M19 5q7 7 0 14',muted:'M3 9h4l5-4v14l-5-4H3zM16 9l6 6M22 9l-6 6'};
+function icon(id,name,label){
+  const el=$('#'+id);
+  if(el.dataset.icon!==name){
+    el.dataset.icon=name;
+    el.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" fill="'+(name==='play'?'currentColor':'none')+'" stroke="currentColor" stroke-width="'+(name==='pause'?3.6:1.9)+'" stroke-linecap="round" stroke-linejoin="round"><path d="'+icons[name]+'"/></svg>';
+  }
+  if(el.title!==label){el.title=label;el.setAttribute('aria-label',label);}
+}
+const scrub=$('#scrub');
+function clockTime(seconds){
+  const n=Math.max(0,Math.floor(seconds)),h=Math.floor(n/3600),m=Math.floor(n/60)%60;
+  return (h?h+':':'')+String(m).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
+}
+function paintTime(){
+  if(!video||!modern())return;
+  const length=video.duration,finite=Number.isFinite(length)&&length>0;
+  $('#timebar').hidden=!finite;
+  if(!finite)return;
+  if(!dragging)scrub.value=Math.round(video.currentTime/length*1000);
+  const time=dragging?length*scrub.valueAsNumber/1000:video.currentTime;
+  const label=clockTime(time);
+  if($('#clock').textContent!==label)$('#clock').textContent=label;
+  $('#length').textContent=clockTime(length);
+  scrub.setAttribute('aria-valuetext',label+' / '+clockTime(length));
+  scrub.style.setProperty('--played',scrub.valueAsNumber/10+'%');
+}
+function cancelScrub(){dragging=null;paintTime();}
+scrub.oninput=()=>{dragging=video;paintTime();};
+scrub.onchange=()=>{
+  if(dragging&&dragging===video&&video.isConnected&&onWatch()&&Number.isFinite(video.duration)){
+    try{video.currentTime=video.duration*scrub.valueAsNumber/1000;}catch{toast('请使用底部进度条');}
+  }
+  cancelScrub();wake();
+};
+scrub.onpointercancel=cancelScrub;
+window.addEventListener('blur',cancelScrub);
+function renderDock(){
+  const muted=video.muted||video.volume===0;
+  icon('back','back','后退 '+cfg.jump+' 秒');icon('fwd','fwd','前进 '+cfg.jump+' 秒');
+  icon('play',video.paused?'play':'pause',video.paused?'播放':'暂停');
+  icon('mute',muted?'muted':'sound',muted?'取消静音':'静音');
+  $('#vol').value=muted?0:Math.round(video.volume*100);
+  $('#speed').textContent=video.playbackRate+'×';
+  paintTime();
+}
+
 function closeQuick(){quick.hidden=true;}
 quick.onclick=e=>{
   const btn=e.target.closest('button');
@@ -416,7 +536,7 @@ function wake(){
   awake=true;render();
   clearTimeout(hideTimer);
   const sleep=()=>{
-    if(dock.matches(':hover')||mini.matches(':hover')){hideTimer=setTimeout(sleep,650);return;}
+    if(dragging||dock.matches(':hover')||dock.querySelector(':focus-visible')||mini.matches(':hover')){hideTimer=setTimeout(sleep,650);return;}
     awake=false;render();
   };
   hideTimer=setTimeout(sleep,2600);
@@ -434,6 +554,7 @@ function render(){
     badge.textContent=size+'   ·   '+video.playbackRate+'×'+(quality?'   ·   丢帧 '+quality.droppedVideoFrames:'');
   }
   if(!awake)return;
+  if(modern()){renderDock();return;}
   $('#fwd').textContent='+'+cfg.jump+'s';$('#back').textContent='−'+cfg.jump+'s';
   $('#play').textContent=video.paused?'▶':'Ⅱ';
   $('#speed').textContent=video.playbackRate+'×';
@@ -586,13 +707,14 @@ function tick(){
   const v=selectVideo();
   const id=v?location.pathname.split('/watch/')[1].split('/')[0]:'';
   if(v!==video||id!==mediaId){
-    release();clearPicture();closeQuick();
+    cancelScrub();release();clearPicture();closeQuick();
     if(id!==mediaId){skipped.clear();picked=false;}
     if(video)video.textTracks.removeEventListener('addtrack',preferSubtitle);
     mediaId=id;video=v;
     if(video){video.textTracks.addEventListener('addtrack',preferSubtitle);applyPicture();wake();}
   }
   if(video){mount();assist();}
+  syncPlayer();
   render();
 }
 function applySettings(next){
@@ -607,7 +729,7 @@ function applySettings(next){
   if(wasActive!==active || ['theme','corners','blurNav'].some(k=>before[k]!==cfg[k]))paintInterface();
   panel?.update(cfg);tick();
   if(['brightness','contrast','saturation'].some(k=>before[k]!==cfg[k]))applyPicture();
-  if(before.glass!==cfg.glass)wake();
+  if(before.glass!==cfg.glass||before.playerLook!==cfg.playerLook)wake();
 }
 mount();
 GM_registerMenuCommand('Luma · 打开设置',()=>{if(!protectedRoute())togglePanel();});
